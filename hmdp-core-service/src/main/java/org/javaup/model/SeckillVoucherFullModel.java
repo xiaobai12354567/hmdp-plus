@@ -38,7 +38,7 @@ public class SeckillVoucherFullModel implements Serializable {
     private LocalDateTime beginTime;
     
     private LocalDateTime endTime;
-    
+    //来自普通券表,表示优惠券状态
     private Integer status;
     
     private Long shopId;

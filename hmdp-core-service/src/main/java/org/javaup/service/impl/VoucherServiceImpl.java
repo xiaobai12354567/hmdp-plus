@@ -121,70 +121,133 @@ public class VoucherServiceImpl extends ServiceImpl<VoucherMapper, Voucher> impl
         //return doAddSeckillVoucherV1(seckillVoucherDto);
         return doAddSeckillVoucherV2(seckillVoucherDto);
     }
-    
+
     @Override
-    @ServiceLock(lockType= LockType.Write,name = UPDATE_SECKILL_VOUCHER_LOCK,keys = {"#updateSeckillVoucherDto.voucherId"})
+// 自定义服务锁：
+// lockType = Write 表示写锁
+// name = UPDATE_SECKILL_VOUCHER_LOCK 表示锁的业务名称
+// keys = {"#updateSeckillVoucherDto.voucherId"} 表示锁的粒度是 voucherId
+// 也就是说：同一个优惠券只能被一个线程修改，不同优惠券可以并发修改
+    @ServiceLock(
+            lockType = LockType.Write,
+            name = UPDATE_SECKILL_VOUCHER_LOCK,
+            keys = {"#updateSeckillVoucherDto.voucherId"}
+    )
+// 开启事务：
+// 只要方法里抛出异常，数据库更新就会回滚
     @Transactional(rollbackFor = Exception.class)
     public void updateSeckillVoucher(UpdateSeckillVoucherDto updateSeckillVoucherDto) {
+
+        // 获取要修改的优惠券 id
         Long voucherId = updateSeckillVoucherDto.getVoucherId();
+
+        // 标记 Voucher 表是否有字段需要更新
         boolean updatedVoucher = false;
-        var voucherUpdate = this.lambdaUpdate().eq(Voucher::getId, voucherId);
+
+        // 构建 MyBatis Plus 的更新条件
+        // update voucher set xxx = xxx where id = voucherId
+        var voucherUpdate = this.lambdaUpdate()
+                .eq(Voucher::getId, voucherId);
+
+        // 如果 DTO 里传了 title，说明要修改标题
         if (updateSeckillVoucherDto.getTitle() != null) {
             voucherUpdate.set(Voucher::getTitle, updateSeckillVoucherDto.getTitle());
             updatedVoucher = true;
         }
+
+        // 如果传了 subTitle，修改副标题
         if (updateSeckillVoucherDto.getSubTitle() != null) {
             voucherUpdate.set(Voucher::getSubTitle, updateSeckillVoucherDto.getSubTitle());
             updatedVoucher = true;
         }
+
+        // 如果传了 rules，修改使用规则
         if (updateSeckillVoucherDto.getRules() != null) {
             voucherUpdate.set(Voucher::getRules, updateSeckillVoucherDto.getRules());
             updatedVoucher = true;
         }
+
+        // 如果传了 payValue，修改支付金额
         if (updateSeckillVoucherDto.getPayValue() != null) {
             voucherUpdate.set(Voucher::getPayValue, updateSeckillVoucherDto.getPayValue());
             updatedVoucher = true;
         }
+
+        // 如果传了 actualValue，修改抵扣金额或实际价值
         if (updateSeckillVoucherDto.getActualValue() != null) {
             voucherUpdate.set(Voucher::getActualValue, updateSeckillVoucherDto.getActualValue());
             updatedVoucher = true;
         }
+
+        // 如果传了 type，修改优惠券类型
         if (updateSeckillVoucherDto.getType() != null) {
             voucherUpdate.set(Voucher::getType, updateSeckillVoucherDto.getType());
             updatedVoucher = true;
         }
+
+        // 如果传了 status，修改优惠券状态
         if (updateSeckillVoucherDto.getStatus() != null) {
             voucherUpdate.set(Voucher::getStatus, updateSeckillVoucherDto.getStatus());
             updatedVoucher = true;
         }
+
+        // 如果 Voucher 表确实有字段要更新，就更新 update_time 并执行 SQL
         if (updatedVoucher) {
             voucherUpdate.set(Voucher::getUpdateTime, LocalDateTimeUtil.now()).update();
         }
-        
+
+        // 标记 SeckillVoucher 表是否有字段需要更新
         boolean updatedSeckill = false;
-        var seckillUpdate = seckillVoucherService.lambdaUpdate().eq(SeckillVoucher::getVoucherId, voucherId);
+
+        // 构建秒杀优惠券表的更新条件
+        // update seckill_voucher set xxx = xxx where voucher_id = voucherId
+        var seckillUpdate = seckillVoucherService.lambdaUpdate()
+                .eq(SeckillVoucher::getVoucherId, voucherId);
+
+        // 如果传了 beginTime，修改秒杀开始时间
         if (updateSeckillVoucherDto.getBeginTime() != null) {
             seckillUpdate.set(SeckillVoucher::getBeginTime, updateSeckillVoucherDto.getBeginTime());
             updatedSeckill = true;
         }
+
+        // 如果传了 endTime，修改秒杀结束时间
         if (updateSeckillVoucherDto.getEndTime() != null) {
             seckillUpdate.set(SeckillVoucher::getEndTime, updateSeckillVoucherDto.getEndTime());
             updatedSeckill = true;
         }
+
+        // 如果传了 allowedLevels，修改允许参与秒杀的等级列表
         if (updateSeckillVoucherDto.getAllowedLevels() != null) {
             seckillUpdate.set(SeckillVoucher::getAllowedLevels, updateSeckillVoucherDto.getAllowedLevels());
             updatedSeckill = true;
         }
+
+        // 如果传了 minLevel，修改最低参与等级
         if (updateSeckillVoucherDto.getMinLevel() != null) {
             seckillUpdate.set(SeckillVoucher::getMinLevel, updateSeckillVoucherDto.getMinLevel());
             updatedSeckill = true;
         }
+
+        // 如果 SeckillVoucher 表确实有字段要更新，就更新 update_time 并执行 SQL
         if (updatedSeckill) {
-            seckillUpdate.set(SeckillVoucher::getUpdateTime, LocalDateTimeUtil.now()).update();
+            seckillUpdate
+                    .set(SeckillVoucher::getUpdateTime, LocalDateTimeUtil.now())
+                    .update();
         }
+
+        // 如果任意一张表发生了修改，就发布缓存失效消息
         if (updatedVoucher || updatedSeckill) {
-            voucherUpdate.update();
-            seckillUpdate.update();
+
+            // 注意：
+            // 这里你的原代码又调用了一次 voucherUpdate.update()
+            // 和 seckillUpdate.update()
+            // 前面其实已经 update 过了
+            // 这里可能会导致重复执行 SQL
+           // voucherUpdate.update();
+           // seckillUpdate.update();
+
+            // 发布缓存失效事件
+            // 通常用于删除 Redis 中的秒杀券详情缓存
             seckillVoucherCacheInvalidationPublisher.publishInvalidate(voucherId, "update");
         }
     }

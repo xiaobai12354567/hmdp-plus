@@ -1,184 +1,304 @@
-dataSources: 
+## ======================= 数据源配置 =======================
+## 说明：定义分片使用的实际数据源（ds_0、ds_1），以及连接池参数
+dataSources:
+  # 第一个库（数据源名称：ds_0）
   ds_0:
+    # 数据源实现类，使用 HikariCP 连接池
     dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    # JDBC 驱动类（MySQL 8+）
     driverClassName: com.mysql.cj.jdbc.Driver
+    # 数据库连接 URL，指向库 hmdp_0
     jdbcUrl: jdbc:mysql://127.0.0.1:3306/hmdp_0?useUnicode=true&characterEncoding=UTF-8&rewriteBatchedStatements=true&allowMultiQueries=true&serverTimezone=Asia/Shanghai&autoReconnect=true
+    # 数据库用户名
     username: root
-    password: root
+    # 数据库密码
+    password: 123456
     hikari:
-      # 连接池配置优化
-      minimum-idle: 30                    # 最小空闲连接数(提升至30)
-      maximum-pool-size: 100              # 最大连接池大小(提升至100)
-      connection-timeout: 20000           # 连接超时时间(缩短至20秒)
-      idle-timeout: 300000                # 空闲连接超时时间(5分钟)
-      max-lifetime: 1800000               # 连接最大生命周期(30分钟)
-      leak-detection-threshold: 30000     # 连接泄漏检测阈值(30秒)
-      validation-timeout: 5000            # 连接验证超时时间(5秒)
+      # 连接池配置（HikariCP），用于提升数据库连接性能与稳定性
+      # 最小空闲连接数
+      minimum-idle: 30
+      # 最大连接池大小
+      maximum-pool-size: 100
+      # 获取连接超时时间（毫秒）
+      connection-timeout: 20000
+      # 空闲连接超时时间（毫秒）
+      idle-timeout: 300000
+      # 连接最大生命周期（毫秒）
+      max-lifetime: 1800000
+      # 连接泄漏检测阈值（毫秒）
+      leak-detection-threshold: 30000
+      # 连接验证超时时间（毫秒）
+      validation-timeout: 5000
+  # 第二个库（数据源名称：ds_1）
   ds_1:
+    # 数据源实现类，使用 HikariCP 连接池
     dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    # JDBC 驱动类（MySQL 8+）
     driverClassName: com.mysql.cj.jdbc.Driver
+    # 数据库连接 URL，指向库 hmdp_1
     jdbcUrl: jdbc:mysql://127.0.0.1:3306/hmdp_1?useUnicode=true&characterEncoding=UTF-8&rewriteBatchedStatements=true&allowMultiQueries=true&serverTimezone=Asia/Shanghai&autoReconnect=true
+    # 数据库用户名
     username: root
-    password: root
+    # 数据库密码
+    password: 123456
     hikari:
-      # 连接池配置优化
-      minimum-idle: 30                    # 最小空闲连接数(提升至30)
-      maximum-pool-size: 100              # 最大连接池大小(提升至100)
-      connection-timeout: 20000           # 连接超时时间(缩短至20秒)
-      idle-timeout: 300000                # 空闲连接超时时间(5分钟)
-      max-lifetime: 1800000               # 连接最大生命周期(30分钟)
-      leak-detection-threshold: 30000     # 连接泄漏检测阈值(30秒)
-      validation-timeout: 5000            # 连接验证超时时间(5秒)
-    
+      # 连接池配置（HikariCP），用于提升数据库连接性能与稳定性
+      # 最小空闲连接数
+      minimum-idle: 30
+      # 最大连接池大小
+      maximum-pool-size: 100
+      # 获取连接超时时间（毫秒）
+      connection-timeout: 20000
+      # 空闲连接超时时间（毫秒）
+      idle-timeout: 300000
+      # 连接最大生命周期（毫秒）
+      max-lifetime: 1800000
+      # 连接泄漏检测阈值（毫秒）
+      leak-detection-threshold: 30000
+      # 连接验证超时时间（毫秒）
+      validation-timeout: 5000
+
 rules:
+  # 分库分表规则配置（ShardingSphere Sharding Rule）
   - !SHARDING
     tables:
+      # 秒杀优惠券表进行分库分表
       tb_seckill_voucher:
+        # 真实数据节点：库为 hmdp_0、hmdp_1；每库表为 tb_seckill_voucher_0 至 tb_seckill_voucher_1
         actualDataNodes: ds_${0..1}.tb_seckill_voucher_${0..1}
+        # 分库策略（根据 voucher_id 选择数据源）
         databaseStrategy:
           standard:
+            # 分库分片键
             shardingColumn: voucher_id
+            # 分库算法名称
             shardingAlgorithmName: databaseSeckillVoucherModModel
+        # 分表策略（根据 voucher_id 选择表）
         tableStrategy:
           standard:
+            # 分表分片键
             shardingColumn: voucher_id
+            # 分表算法名称
             shardingAlgorithmName: tableSeckillVoucherModModel
+      # 用户表进行分库分表
       tb_user:
+        # 真实数据节点：库为 hmdp_0、hmdp_1；每库表为 tb_user_0 至 tb_user_1
         actualDataNodes: ds_${0..1}.tb_user_${0..1}
+        # 分库策略（根据 id 选择数据源）
         databaseStrategy:
           standard:
+            # 分库分片键
             shardingColumn: id
+            # 分库算法名称
             shardingAlgorithmName: databaseUserModModel
+        # 分表策略（根据 id 选择表）
         tableStrategy:
           standard:
+            # 分表分片键
             shardingColumn: id
+            # 分表算法名称
             shardingAlgorithmName: tableUserModModel
+      # 用户信息表进行分库分表
       tb_user_info:
+        # 真实数据节点：库为 hmdp_0、hmdp_1；每库表为 tb_user_info_0 至 tb_user_info_1
         actualDataNodes: ds_${0..1}.tb_user_info_${0..1}
+        # 分库策略（根据 user_id 选择数据源）
         databaseStrategy:
           standard:
+            # 分库分片键
             shardingColumn: user_id
+            # 分库算法名称
             shardingAlgorithmName: databaseUserInfoModModel
+        # 分表策略（根据 user_id 选择表）
         tableStrategy:
           standard:
+            # 分表分片键
             shardingColumn: user_id
+            # 分表算法名称
             shardingAlgorithmName: tableUserInfoModModel
+      # 用户手机表进行分库分表（哈希分片）
       tb_user_phone:
+        # 真实数据节点：库为 hmdp_0、hmdp_1；每库表为 tb_user_phone_0 至 tb_user_phone_1
         actualDataNodes: ds_${0..1}.tb_user_phone_${0..1}
+        # 分库策略（根据 phone 选择数据源，哈希取模）
         databaseStrategy:
           standard:
+            # 分库分片键
             shardingColumn: phone
+            # 分库算法名称（哈希取模）
             shardingAlgorithmName: databaseUserPhoneHashModModel
+        # 分表策略（根据 phone 选择表）
         tableStrategy:
           standard:
+            # 分表分片键
             shardingColumn: phone
+            # 分表算法名称
             shardingAlgorithmName: tableUserPhoneHashModModel
+      # 优惠券表进行分库分表
       tb_voucher:
+        # 真实数据节点
         actualDataNodes: ds_${0..1}.tb_voucher_${0..1}
         databaseStrategy:
           standard:
+            # 分库分片键
             shardingColumn: id
+            # 分库算法名称
             shardingAlgorithmName: databaseVoucherModModel
         tableStrategy:
           standard:
+            # 分表分片键
             shardingColumn: id
+            # 分表算法名称
             shardingAlgorithmName: tableVoucherModModel
+      # 订单表分库分表：库按 user_id，表按 voucher_id
       tb_voucher_order:
+        # 真实数据节点
         actualDataNodes: ds_${0..1}.tb_voucher_order_${0..1}
         databaseStrategy:
           standard:
+            # 分库分片键
             shardingColumn: user_id
+            # 分库算法名称
             shardingAlgorithmName: databaseVoucherOrderModModel
         tableStrategy:
           standard:
+            # 分表分片键
             shardingColumn: voucher_id
+            # 分表算法名称
             shardingAlgorithmName: tableVoucherOrderModModel
+      # 订单路由表分库分表（哈希分库 + 内联分表）
       tb_voucher_order_router:
         actualDataNodes: ds_${0..1}.tb_voucher_order_router_${0..1}
         databaseStrategy:
           standard:
+            # 分库分片键
             shardingColumn: order_id
+            # 分库算法名称（哈希取模）
             shardingAlgorithmName: databaseVoucherOrderRouterModModel
         tableStrategy:
           standard:
+            # 分表分片键
             shardingColumn: order_id
+            # 分表算法名称（内联表达式）
             shardingAlgorithmName: tableVoucherOrderRouterModModel
+      # 对账日志表分库分表（哈希分库 + 内联分表）
       tb_voucher_reconcile_log:
         actualDataNodes: ds_${0..1}.tb_voucher_reconcile_log_${0..1}
         databaseStrategy:
           standard:
+            # 分库分片键
             shardingColumn: order_id
+            # 分库算法名称（哈希取模）
             shardingAlgorithmName: databaseVoucherReconcileLogModModel
         tableStrategy:
           standard:
+            # 分表分片键
             shardingColumn: order_id
+            # 分表算法名称（内联表达式）
             shardingAlgorithmName: tableVoucherReconcileLogModModel
+    # 广播表：在所有数据源都存在且不参与分片的表集合
+    # 广播表列表
     broadcastTables:
       - tb_blog,tb_blog_comments,tb_follow,tb_rollback_failure_log,tb_shop,tb_shop_type,tb_sign
+    # 分片算法定义：供上述分库分表策略按名称引用
     shardingAlgorithms:
       databaseSeckillVoucherModModel:
+        # 取模分片算法（库级）
         type: MOD
         props:
+          # 分片数量（2 个库）
           sharding-count: 2
       tableSeckillVoucherModModel:
+        # 内联表达式分片算法（表级）
         type: INLINE
         props:
+          # 根据 voucher_id 计算表名
           algorithm-expression: tb_seckill_voucher_${voucher_id.intdiv(2) % 2}
       databaseUserModModel:
+        # 取模分片算法（库级）
         type: MOD
         props:
+          # 分片数量（2 个库）
           sharding-count: 2
       tableUserModModel:
+        # 内联表达式分片算法（表级）
         type: INLINE
         props:
+          # 根据 id 计算表名
           algorithm-expression: tb_user_${id.intdiv(2) % 2}
       databaseUserInfoModModel:
+        # 取模分片算法（库级）
         type: MOD
         props:
+          # 分片数量（2 个库）
           sharding-count: 2
       tableUserInfoModModel:
+        # 内联表达式分片算法（表级）
         type: INLINE
         props:
+          # 根据 user_id 计算表名
           algorithm-expression: tb_user_info_${user_id.intdiv(2) % 2}
       databaseUserPhoneHashModModel:
+        # 哈希取模分片算法（库级）
         type: HASH_MOD
         props:
+          # 分片数量（2 个库）
           sharding-count: 2
       tableUserPhoneHashModModel:
+        # 内联表达式分片算法（表级）
         type: INLINE
         props:
+          # 根据 phone 哈希计算表名
           algorithm-expression: tb_user_phone_${Math.abs(phone.hashCode()).intdiv(2) % 2}
       databaseVoucherModModel:
+        # 取模分片算法（库级）
         type: MOD
         props:
+          # 分片数量（2 个库）
           sharding-count: 2
       tableVoucherModModel:
+        # 内联表达式分片算法（表级）
         type: INLINE
         props:
+          # 根据 id 计算表名
           algorithm-expression: tb_voucher_${id.intdiv(2) % 2}
       databaseVoucherOrderModModel:
+        # 取模分片算法（库级）
         type: MOD
         props:
+          # 分片数量（2 个库）
           sharding-count: 2
       tableVoucherOrderModModel:
+        # 取模分片算法（表级，按 user_id）
         type: MOD
         props:
+          # 分片数量（每库 2 张表）
           sharding-count: 2
       databaseVoucherOrderRouterModModel:
+        # 哈希取模分片算法（库级）
         type: HASH_MOD
         props:
+          # 分片数量（2 个库）
           sharding-count: 2
       tableVoucherOrderRouterModModel:
+        # 内联表达式分片算法（表级）
         type: INLINE
         props:
+          # 根据 order_id 计算表名
           algorithm-expression: tb_voucher_order_router_${order_id.intdiv(2) % 2}
       databaseVoucherReconcileLogModModel:
+        # 哈希取模分片算法（库级）
         type: HASH_MOD
         props:
+          # 分片数量（2 个库）
           sharding-count: 2
       tableVoucherReconcileLogModModel:
+        # 内联表达式分片算法（表级）
         type: INLINE
         props:
+          # 根据 order_id 计算表名
           algorithm-expression: tb_voucher_reconcile_log_${order_id.intdiv(2) % 2}
+## ======================= 通用属性 =======================
 props:
+  # 是否在日志中打印解析后的 SQL（用于调试）
   sql-show: true

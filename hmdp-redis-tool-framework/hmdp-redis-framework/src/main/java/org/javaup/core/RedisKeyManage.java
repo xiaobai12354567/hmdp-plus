@@ -8,6 +8,10 @@ import lombok.Getter;
  * @description: redis key管理
  * @author: 阿星不是程序员
  **/
+
+/**
+ *类加载时所有对象都会被创建,然后遍历所有对象找到目标并返回
+ */
 @Getter
 public enum RedisKeyManage {
     /**
@@ -18,15 +22,15 @@ public enum RedisKeyManage {
     CACHE_SHOP_KEY("cache:shop:%s","商铺id","value为Shop类型","k"),
  
     CACHE_SHOP_KEY_NULL("cache:shop_null:%s","商铺id","value为这是空值","k"),
-    
+    //优惠券库存
     SECKILL_STOCK_TAG_KEY("seckill:stock:{%s}","秒杀券id（同槽位HashTag）","value为库存","k"),
-    
+    //一人一单
     SECKILL_USER_TAG_KEY("seckill:user:{%s}","秒杀券id（同槽位HashTag）","value为已下单用户集合","k"),
     
     SECKILL_VOUCHER_TAG_KEY("seckill:voucher:{%s}","秒杀券id（同槽位HashTag）","value为SeckillVoucher类型","k"),
     
     SECKILL_VOUCHER_NULL_TAG_KEY("seckill:voucher_null:{%s}","秒杀券id（同槽位HashTag）","value为这是空值","k"),
-    
+    //记录操作日志
     SECKILL_TRACE_LOG_TAG_KEY("seckill:trace:log:{%s}","秒杀券id（同槽位HashTag）","value为操作记录日志","k"),
     
     SECKILL_LIMIT_IP_TAG_KEY("seckill:limit:ip:{%s}:%s","秒杀券id（同槽位HashTag）","value为按IP的限流计数","k"),

@@ -55,7 +55,9 @@ public class VoucherOrderController {
     public Result<Long> seckillVoucher(@PathVariable("id") Long voucherId,
                                        @RequestParam(name = "accessToken", required = false) String accessToken) {
         Long userId = UserHolder.getUser().getId();
+        //限流
         rateLimitHandler.execute(voucherId, userId, RateLimitScene.SECKILL_ORDER);
+        //校验令牌
         if (accessTokenService.isEnabled()) {
             if (accessToken == null || !accessTokenService.validateAndConsume(voucherId, userId, accessToken)) {
                 return Result.fail("令牌校验失败或令牌已失效");

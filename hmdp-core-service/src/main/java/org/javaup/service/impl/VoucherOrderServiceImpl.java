@@ -333,38 +333,55 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
         // 4.返回订单id
         return Result.ok(orderId);
     }
-    
+
     public Result<Long> doSeckillVoucherV2(Long voucherId) {
+        //查询优惠券信息
         SeckillVoucherFullModel seckillVoucherFullModel = seckillVoucherService.queryByVoucherId(voucherId);
+
+        //查看缓存中是否有优惠券库存信息,没有的话就写入redis下
         seckillVoucherService.loadVoucherStock(voucherId);
+
+        //获取下单用户id
         Long userId = UserHolder.getUser().getId();
+
+        //判断用户会员等级是否有资格
         verifyUserLevel(seckillVoucherFullModel,userId);
+
+        //订单id,追踪id
         long orderId = snowflakeIdGenerator.nextId();
         long traceId = snowflakeIdGenerator.nextId();
         List<String> keys = ListUtil.of(
-                RedisKeyBuild.createRedisKey(RedisKeyManage.SECKILL_STOCK_TAG_KEY, voucherId).getRelKey(),
+                RedisKeyBuild.createRedisKey(RedisKeyManage.SECKILL_STOCK_TAG_KEY, voucherId).getRelKey(),//秒杀券
                 RedisKeyBuild.createRedisKey(RedisKeyManage.SECKILL_USER_TAG_KEY, voucherId).getRelKey(),
                 RedisKeyBuild.createRedisKey(RedisKeyManage.SECKILL_TRACE_LOG_TAG_KEY, voucherId).getRelKey()
         );
         String[] args = new String[9];
         args[0] = voucherId.toString();
         args[1] = userId.toString();
+        //活动开始时间-结束时间
         args[2] = String.valueOf(LocalDateTimeUtil.toEpochMilli(seckillVoucherFullModel.getBeginTime()));
         args[3] = String.valueOf(LocalDateTimeUtil.toEpochMilli(seckillVoucherFullModel.getEndTime()));
+        //优惠券状态
         args[4] = String.valueOf(seckillVoucherFullModel.getStatus());
         args[5] = String.valueOf(orderId);
         args[6] = String.valueOf(traceId);
+        //日志
         args[7] = String.valueOf(LogType.DEDUCT.getCode());
+        //计算当前时间到秒杀活动结束时间之间还剩多少秒
         long secondsUntilEnd = Duration.between(LocalDateTimeUtil.now(), seckillVoucherFullModel.getEndTime()).getSeconds();
+        //至少1s,  在多保留一天缓存
         long ttlSeconds = Math.max(1L, secondsUntilEnd + Duration.ofDays(1).getSeconds());
         args[8] = String.valueOf(ttlSeconds);
+        //执行lua脚本,校验一人一单,活动时间,redis库存扣减,日志记录,优惠券状态, 是否合法
         SeckillVoucherDomain seckillVoucherDomain = seckillVoucherOperate.execute(
                 keys,
                 args
         );
+        //只要不是成功,抛出异常信息
         if (!seckillVoucherDomain.getCode().equals(BaseCode.SUCCESS.getCode())) {
             throw new HmdpFrameException(Objects.requireNonNull(BaseCode.getRc(seckillVoucherDomain.getCode())));
         }
+        //生成消息
         SeckillVoucherMessage seckillVoucherMessage = new SeckillVoucherMessage(
                 userId,
                 voucherId,
@@ -375,48 +392,78 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
                 seckillVoucherDomain.getAfterQty(),
                 Boolean.FALSE
         );
+        //kafka生产者发送消息
         seckillVoucherProducer.sendPayload(
                 SpringUtil.getPrefixDistinctionName() + "-" + SECKILL_VOUCHER_TOPIC, 
                 seckillVoucherMessage);
         
         return Result.ok(orderId);
     }
-    
-    public void verifyUserLevel(SeckillVoucherFullModel seckillVoucherFullModel,Long userId){
+
+    /**
+     * 秒杀活动前的用户等级准入校验。
+     * @param seckillVoucherFullModel 秒杀券信息
+     * @param userId 用户id
+     */
+    public void verifyUserLevel(SeckillVoucherFullModel seckillVoucherFullModel, Long userId){
+        // 允许的会员等级（逗号分隔的字符串，如 "3,5,7"）
         String allowedLevelsStr = seckillVoucherFullModel.getAllowedLevels();
+        // 最低会员等级门槛（例如 4 表示等级 ≥4 才可参与）
         Integer minLevel = seckillVoucherFullModel.getMinLevel();
+
+        // 判断是否有等级限制规则（至少配置了一种规则）
         boolean hasLevelRule = StrUtil.isNotBlank(allowedLevelsStr) || Objects.nonNull(minLevel);
+
+        // 如果没有配置任何等级规则，直接返回（所有用户都可参与）
         if (!hasLevelRule) {
             return;
         }
+
+        // 查询用户信息
         UserInfo userInfo = userInfoService.getByUserId(userId);
+        // 用户不存在则抛出异常
         if (Objects.isNull(userInfo)) {
             throw new HmdpFrameException(BaseCode.USER_NOT_EXIST);
         }
+
+        // 默认允许通过，后续根据规则逐层校验
         boolean allowed = true;
-        Integer level = userInfo.getLevel();
+        Integer level = userInfo.getLevel();  // 获取用户当前等级
+
+        // 第一层校验：允许的等级列表（如果配置了的话）
         if (StrUtil.isNotBlank(allowedLevelsStr)) {
             try {
+                // 将逗号分隔的字符串解析为 Set<Integer>，例如 "3,5,7" -> {3,5,7}
                 Set<Integer> allowedLevels = Arrays.stream(allowedLevelsStr.split(","))
-                        .map(String::trim)
-                        .filter(StrUtil::isNotBlank)
-                        .map(Integer::valueOf)
-                        .collect(Collectors.toSet());
+                        .map(String::trim)                    // 去除空格
+                        .filter(StrUtil::isNotBlank)          // 过滤空字符串
+                        .map(Integer::valueOf)                // 转换为 Integer
+                        .collect(Collectors.toSet());         // 收集为 Set
+
+                // 如果解析成功且集合不为空，判断用户等级是否在允许列表中
                 if (CollectionUtil.isNotEmpty(allowedLevels)) {
                     allowed = allowedLevels.contains(level);
                 }
             } catch (Exception parseEx) {
+                // 解析失败时记录日志，但不中断流程（此时 allowed 保持原值 true）
+                // 注意：这可能导致配置错误时规则失效，生产环境建议抛出异常或设置为 false
                 log.warn("allowedLevels 解析失败, voucherId={}, raw={}",
-                        seckillVoucherFullModel.getVoucherId(), 
+                        seckillVoucherFullModel.getVoucherId(),
                         allowedLevelsStr, parseEx);
             }
         }
+
+        // 第二层校验：最低等级要求（只有第一层校验通过后才会执行）
         if (allowed && Objects.nonNull(minLevel)) {
+            // 用户等级不为空且大于等于最低等级门槛，才满足条件
             allowed = Objects.nonNull(level) && level >= minLevel;
         }
+
+        // 最终校验不通过，抛出异常拒绝参与
         if (!allowed) {
             throw new HmdpFrameException("当前会员级别不满足参与条件");
         }
+        // 校验通过，方法正常返回
     }
 
    
